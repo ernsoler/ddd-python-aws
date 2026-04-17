@@ -6,3 +6,4 @@ mock>=5.0.2
 mypy>=1.11.0
 black>=24.0.0
 pipreqs>=0.4.13
+moto[dynamodb,events]>=5.0.0

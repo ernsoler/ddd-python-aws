@@ -1,3 +1,4 @@
+import os
 import pytest
 import mock
 from src.shared.adapters.persistence.dynamodb_repository import DynamoDbRepository
@@ -22,7 +23,9 @@ def item_mock() -> MockEntity:
 @pytest.fixture(scope="function")
 def dynamodb_repository_instance(uow: unit_of_work.UnitOfWork) -> DynamoDbRepository:
     return DynamoDbRepository(
-        session=uow.session, table_name="test_table", entity_type=MockEntity
+        session=uow.session,
+        table_name=os.environ["AGGREGATE_COMPANY_TABLE_NAME"],
+        entity_type=MockEntity,
     )
 
 

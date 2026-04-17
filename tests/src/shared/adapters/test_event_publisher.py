@@ -1,4 +1,5 @@
 import pytest
+from moto import mock_aws
 from src.shared.adapters import event_publisher as publisher
 from src.shared import base_types
 from tests.src.fake_shared_adapters import FakeEventBridgePublisher
@@ -10,7 +11,8 @@ class EventFakeCreated(base_types.DomainEvent):
 
 @pytest.fixture(scope="function")
 def event_bridge_publisher() -> FakeEventBridgePublisher:
-    return FakeEventBridgePublisher()
+    with mock_aws():
+        yield FakeEventBridgePublisher()
 
 
 @pytest.mark.unittest

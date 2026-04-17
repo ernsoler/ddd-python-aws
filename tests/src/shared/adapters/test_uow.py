@@ -1,5 +1,6 @@
 import pytest
 import mock
+from moto import mock_aws
 from src.shared.adapters import unit_of_work
 from src.shared import base_types
 from src.shared.adapters.persistence import commons as persistence_commons
@@ -15,7 +16,8 @@ def test_should_TransitionTypes_are_correct_values() -> None:
 ####### DynamoDB UnitOfWork #######################################
 @pytest.fixture
 def dynamodb_uow() -> unit_of_work.DynamoDbUnitOfWork:
-    return unit_of_work.DynamoDbUnitOfWork()
+    with mock_aws():
+        yield unit_of_work.DynamoDbUnitOfWork()
 
 
 @pytest.mark.unittest
