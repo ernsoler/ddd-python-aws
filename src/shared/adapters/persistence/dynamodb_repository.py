@@ -78,9 +78,8 @@ class DynamoDbRepository(commons.Repository[E]):
         ).get("Item")
         if item:
             item_deserialized = self._deserializer_item(dynamodb_record=item)
-            print(f"Item result: {item_deserialized}")
             return self._entity_type.model_validate(item_deserialized)
-        raise ValueError(f"Item with id {id._key()} not found")
+        raise ValueError("Requested item not found")
 
     def find_by_id(self, id: I) -> Optional[E]:
         try:
@@ -97,12 +96,15 @@ class DynamoDbRepository(commons.Repository[E]):
             response = self._session.client.scan(**params)
             items = response.get("Items", [])
             for item in items:
-                yield self._entity_type.model_validate(item)
+                yield self._entity_type.model_validate(
+                    self._deserializer_item(dynamodb_record=item)
+                )
 
             if "LastEvaluatedKey" in response:
                 params["ExclusiveStartKey"] = response["LastEvaluatedKey"]
             else:
                 break
+
 
 ############## DYNAMO DB WRITE OPERATION IN DB COMPONENTS ####################################################
 class DuplicateWriteOperationsError(Exception):
@@ -151,7 +153,8 @@ class _DynamoDbWriteOperation(commons.WriteOperation):
         from boto3.dynamodb.types import TypeSerializer
 
         serializer = TypeSerializer()
-        dynamodb_dict = {k: serializer.serialize(v) for k, v in self._entity.items()}
+        dynamodb_dict = {k: serializer.serialize(
+            v) for k, v in self._entity.items()}
         return dynamodb_dict
 
 
@@ -185,15 +188,19 @@ class _DynamoDbUpdateOperation(_DynamoDbWriteOperation):
     def entity_serialized(self) -> Dict[str, Any]:
         entity_dict = super().entity_serialized
         key_value = entity_dict.pop(self.key_name)
+        expression_attr_names: Dict[str, str] = {}
+        expression_attr_values: Dict[str, Any] = {}
         update_expression_parts = []
-        for attr_name in entity_dict:
+        for attr_name, attr_value in entity_dict.items():
+            expression_attr_names[f"#{attr_name}"] = attr_name
+            expression_attr_values[f":{attr_name}"] = attr_value
             update_expression_parts.append(f"#{attr_name} = :{attr_name}")
-        update_expression = "SET " + ", ".join(update_expression_parts)
         return {
             "Update": {
                 "TableName": self.table_name,
-                "Key": key_value,
-                "UpdateExpression": update_expression,
-                "ExpressionAttributeValues": entity_dict,
+                "Key": {self.key_name: key_value},
+                "UpdateExpression": "SET " + ", ".join(update_expression_parts),
+                "ExpressionAttributeNames": expression_attr_names,
+                "ExpressionAttributeValues": expression_attr_values,
             }
         }

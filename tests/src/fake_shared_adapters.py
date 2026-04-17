@@ -50,23 +50,31 @@ class FakeDynamoDBClient:
         }
         return parsed_record
 
-    def _update_item(self, update_params: Dict[str, any]):
+    def _update_item(self, update_params: Dict[str, Any]) -> None:
+        import re
         table_name = update_params["TableName"]
-        key = self._serialize_key(update_params["Key"])
-        update_expression = update_params["UpdateExpression"]
-        expression_attribute_values = update_params.get("ExpressionAttributeValues", {})
+        key_dict = self._deserializer_item(dynamodb_record=update_params["Key"])
+        item_key = list(key_dict.values())[0]
+        expression_attr_names = update_params.get("ExpressionAttributeNames", {})
+        expression_attr_values = update_params.get("ExpressionAttributeValues", {})
+        update_expression = update_params.get("UpdateExpression", "")
 
         table = self._data.setdefault(table_name, {})
-        if key not in table:
+        if item_key not in table:
             raise ValueError("Item does not exist for Update operation")
 
-        item = table[key]
+        item = table[item_key]
+        set_match = re.match(r"SET\s+(.+)", update_expression.strip(), re.IGNORECASE)
+        if set_match:
+            for assignment in set_match.group(1).split(","):
+                name_ph, _, val_ph = assignment.strip().partition(" = ")
+                real_name = expression_attr_names.get(name_ph.strip(), name_ph.strip())
+                item[real_name] = expression_attr_values[val_ph.strip()]
 
-        # Evaluate update expression and update item
-        for key, value in expression_attribute_values.items():
-            update_expression = update_expression.replace(f":{key}", str(value))
-
-        exec(update_expression, {"item": item})
+    def scan(self, TableName: str, **kwargs: Any) -> Dict[str, Any]:
+        table = self._data.get(TableName, {})
+        items = list(table.values())
+        return {"Items": items, "Count": len(items)}
 
     def _put_item(self, put_params):
         table_name = put_params["TableName"]
@@ -88,5 +96,5 @@ class FakeDynamoDBSession(
 class FakeDynamoDbUnitOfWork(unit_of_work.DynamoDbUnitOfWork):
     def __init__(self) -> None:
         super().__init__()
-        self._message_bus_client = event_publisher.EventBridgePublisher()
+        self._message_bus_client = FakeEventBridgePublisher()
         self._session = FakeDynamoDBSession()

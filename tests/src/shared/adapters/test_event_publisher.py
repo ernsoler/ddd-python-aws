@@ -36,7 +36,7 @@ def test_should_publish_events_successfuly(
         == event_bridge_publisher._settings.event_bridge_topic_arn
     )
     assert event_published_dict["Source"] == fake_event.domain_name
-    assert event_published_dict["DetailType"] == str(type(fake_event))
+    assert event_published_dict["DetailType"] == type(fake_event).__name__
     assert event_published_dict["Detail"] == json.dumps(fake_event.model_dump())
 
 

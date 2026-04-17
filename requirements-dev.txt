@@ -1,0 +1,8 @@
+-r requirements.txt
+boto3-stubs>=1.35.0
+pytest>=8.0.0
+pytest-mock>=3.14.0
+mock>=5.0.2
+mypy>=1.11.0
+black>=24.0.0
+pipreqs>=0.4.13

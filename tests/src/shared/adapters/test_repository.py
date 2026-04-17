@@ -1,8 +1,7 @@
 import pytest
 import mock
-from typing import Any, Dict, Iterator
-from unittest.mock import MagicMock
 from src.shared.adapters.persistence.dynamodb_repository import DynamoDbRepository
+from src.shared.adapters.unit_of_work import DuplicateWriteOperationsError
 from src.shared.adapters import unit_of_work
 from src.shared import base_types
 
@@ -22,10 +21,9 @@ def item_mock() -> MockEntity:
 
 @pytest.fixture(scope="function")
 def dynamodb_repository_instance(uow: unit_of_work.UnitOfWork) -> DynamoDbRepository:
-    repo = DynamoDbRepository(
+    return DynamoDbRepository(
         session=uow.session, table_name="test_table", entity_type=MockEntity
     )
-    return repo
 
 
 @pytest.mark.unittest
@@ -60,14 +58,52 @@ def test_should_dynamodb_find_by_id_return_None_if_item_not_exist(
     )
     result = dynamodb_repository_instance.find_by_id(item_mock.id)
     dynamodb_repository_instance.get_by_id.assert_called_once_with(id=item_mock.id)
-    assert result == None
+    assert result is None
 
 
 @pytest.mark.unittest
-def test_should_dynamodb_get_all_successfuly(
-    dynamodb_repository_instance: DynamoDbRepository, item_mock: MockEntity
+def test_get_by_id_raises_when_item_not_found(
+    dynamodb_repository_instance: DynamoDbRepository,
+    item_mock: MockEntity,
 ) -> None:
-    dynamodb_repository_instance.get_by_id = mock.MagicMock(return_value=item_mock)
+    with pytest.raises(ValueError, match="Requested item not found"):
+        dynamodb_repository_instance.get_by_id(item_mock.id)
+
+
+@pytest.mark.unittest
+def test_get_all_returns_stored_items(
+    uow: unit_of_work.UnitOfWork,
+    dynamodb_repository_instance: DynamoDbRepository,
+    item_mock: MockEntity,
+) -> None:
+    with uow.transaction():
+        dynamodb_repository_instance.put(item_mock)
+    items = list(dynamodb_repository_instance.get_all())
+    assert len(items) == 1
+    assert items[0].id.value == item_mock.id.value
+
+
+@pytest.mark.unittest
+def test_duplicate_put_raises_error(
+    uow: unit_of_work.UnitOfWork,
+    dynamodb_repository_instance: DynamoDbRepository,
+    item_mock: MockEntity,
+) -> None:
+    with pytest.raises(DuplicateWriteOperationsError):
+        with uow.transaction():
+            dynamodb_repository_instance.put(item_mock)
+            dynamodb_repository_instance.put(item_mock)
+
+
+@pytest.mark.unittest
+def test_update_item_succeeds(
+    uow: unit_of_work.UnitOfWork,
+    dynamodb_repository_instance: DynamoDbRepository,
+    item_mock: MockEntity,
+) -> None:
+    with uow.transaction():
+        dynamodb_repository_instance.put(item_mock)
+    with uow.transaction():
+        dynamodb_repository_instance.update(item_mock)
     result = dynamodb_repository_instance.find_by_id(item_mock.id)
-    dynamodb_repository_instance.get_by_id.assert_called_once_with(id=item_mock.id)
-    assert result == item_mock
+    assert result is not None

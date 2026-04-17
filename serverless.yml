@@ -6,13 +6,12 @@ plugins:
   
 provider:
   name: aws
-  runtime: python3.10
+  runtime: python3.12
   architecture: arm64
-  timeout: 300
   memorySize: 256
   stage: dev
   region: us-east-1
-  deploymentBucket: 
+  deploymentBucket:
     name: ${self:custom.deployment_bucket_name}
     serverSideEncryption: AES256
   versionFunctions: false
@@ -24,18 +23,17 @@ provider:
           Action:
             - "dynamodb:PutItem"
             - "dynamodb:UpdateItem"
-            - "dynamodb:BatchWriteItem"
             - "dynamodb:GetItem"
-            - "dynamodb:BatchGetItem"
-            - "dynamodb:Scan"
             - "dynamodb:Query"
             - "dynamodb:ConditionCheckItem"
-          Resource: "*"
+            - "dynamodb:TransactWriteItems"
+          Resource:
+            - ${self:custom.resources.dynamodb.AggregateCompany.arn}
         - Effect: Allow
           Action:
             - "events:PutEvents"
-          Resource:  "*"
-        #   - ${self:custom.resources.eventbus.Company.arn}
+          Resource:
+            - ${self:custom.resources.eventbus.Company.arn}
 
 
 
@@ -78,7 +76,7 @@ custom:
     prod: ''
     dev: '-dev'
 
-  deployment_bucket_name: ddd-project-example-us-east-1-dev
+  deployment_bucket_name: ddd-project-example-${self:provider.region}-${self:provider.stage}
 
 
   resources_suffix: ${self:custom.staged_resources_suffix.${self:provider.stage}}
@@ -115,14 +113,17 @@ custom:
     strip: false
     noDeploy:
       - pytest
+      - pytest-mock
       - mock
       - pipreqs
       - black
+      - mypy
+      - boto3-stubs
     layer:
       name: ${self:custom.resources.layers.commons.name}
       description: Python requirements lambda layer for amazon vendor marketplace information extraction process
       compatibleRuntimes:
-        - python3.10
+        - python3.12
       compatibleArchitectures: # optional, a list of architectures this layer is compatible with
         - arm64
       
@@ -142,10 +143,11 @@ functions:
     name: ${self:custom.functions.CreateCompanyTest.name}
     handler: src/company/entrypoints/cron/handler_test.handler
     description: "Handler for testing propose"
+    timeout: 10
     environment:
       AGGREGATE_COMPANY_TABLE_NAME: ${self:custom.resources.dynamodb.AggregateCompany.name}
       AGGREGATE_COMPANY_TABLE_KEY_NAME: ${self:custom.resources.dynamodb.AggregateCompany.key_name}
-      EVENT_BRIDGE_TOPIC_ARN: ${self:custom.resources.eventbus.Company.name}
+      EVENT_BRIDGE_TOPIC_ARN: ${self:custom.resources.eventbus.Company.arn}
     layers:
       - !Ref PythonRequirementsLambdaLayer
 
@@ -154,6 +156,7 @@ functions:
     name: ${self:custom.functions.GetCompanyByIdTest.name}
     handler: src/company/entrypoints/cron/handler_test.handler_get_company
     description: "Handler for testing propose"
+    timeout: 5
     environment:
       AGGREGATE_COMPANY_TABLE_NAME: ${self:custom.resources.dynamodb.AggregateCompany.name}
       AGGREGATE_COMPANY_TABLE_KEY_NAME: ${self:custom.resources.dynamodb.AggregateCompany.key_name}
@@ -165,6 +168,7 @@ functions:
     name: ${self:custom.functions.CompanyEventsListener.name}
     handler: src/company/entrypoints/events/company.handler
     description: "Handler listen events associated to company context"
+    timeout: 15
     layers:
       - !Ref PythonRequirementsLambdaLayer
     events:

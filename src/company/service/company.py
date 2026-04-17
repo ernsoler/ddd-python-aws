@@ -1,6 +1,6 @@
 from src.company.service import commands, exceptions
 from src.shared import base_types
-from src.shared.adapters import unit_of_work, event_publisher
+from src.shared.adapters import unit_of_work
 from src.company.domain import aggregate
 from src.shared.adapters.persistence import dynamodb_repository
 
@@ -32,11 +32,7 @@ def create_new_company(
 
     with uow.transaction():
         company_repository.put(item=company)
-    events = company.pull_events()
-    _message_bus_client = event_publisher.EventBridgePublisher()
-    print(f"Events to publish: [{len(events)}]")
-    _message_bus_client.publish(events=events)
-    print("Company was saved successfuly")
+        uow.publish_events(company.pull_events())
 
 
 def get_company_by_id(uow: unit_of_work.UnitOfWork, input: str) -> aggregate.Company:

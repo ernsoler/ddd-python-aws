@@ -39,21 +39,6 @@ class EpochTime(Inmutable):
     def __str__(self) -> str:
         return str(self.time_ns)
 
-    # def __lt__(self, epoch_time: Any) -> bool:
-    #     return self.time_ns < epoch_time.time_ns
-
-    # def __le__(self, epoch_time: "EpochTime") -> bool:
-    #     return self.time_ns <= epoch_time.time_ns
-
-    # def __eq__(self, epoch_time: Any) -> bool:
-    #     return self.time_ns == epoch_time.time_ns
-
-    # def __gt__(self, epoch_time: "EpochTime") -> bool:
-    #     return self.time_ns > epoch_time.time_ns
-
-    # def __ge__(self, epoch_time: Any) -> bool:
-    #     return self.__le__(epoch_time=epoch_time)
-
     @staticmethod
     def now() -> "EpochTime":
         return EpochTime(time_ns=time.time_ns())
@@ -70,7 +55,7 @@ def update_last_udpate_date(func: Callable[..., Any]) -> Callable[..., Any]:
 
 
 class Key(Inmutable):
-    class MalformedError(Exception):
+    class KeyDefinitionError(Exception):
         def __init__(self) -> None:
             super().__init__(
                 "Key only support primitives types. None value is not allowed"
@@ -88,7 +73,7 @@ class Key(Inmutable):
                 if not v or not isinstance(
                     v, (str, int, float, decimal.Decimal, enum.Enum)
                 ):
-                    raise EntityId.MalformedError()
+                    raise EntityId.KeyDefinitionError()
                 yield str(v.value if isinstance(v, enum.Enum) else v)
 
         return "#".join(values(attrs_dict=attrs_dict))
@@ -172,3 +157,5 @@ class Country(NamedEnum):
 
 class Settings(BaseSettings):
     ...
+
+
