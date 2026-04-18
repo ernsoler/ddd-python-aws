@@ -1,6 +1,8 @@
 import pytest
 import mock
+from moto import mock_aws
 from src.shared.adapters import unit_of_work
+from src.shared import base_types
 from src.shared.adapters.persistence import commons as persistence_commons
 
 
@@ -14,7 +16,8 @@ def test_should_TransitionTypes_are_correct_values() -> None:
 ####### DynamoDB UnitOfWork #######################################
 @pytest.fixture
 def dynamodb_uow() -> unit_of_work.DynamoDbUnitOfWork:
-    return unit_of_work.DynamoDbUnitOfWork()
+    with mock_aws():
+        yield unit_of_work.DynamoDbUnitOfWork()
 
 
 @pytest.mark.unittest
@@ -60,9 +63,7 @@ def test_should_commit_single_transaction_successfuly(
     mock_execute_single = mocker.patch.object(
         dynamodb_uow._session, "execute_in_single_transaction"
     )
-
     dynamodb_uow.commit()
-
     mock_execute_single.assert_called_once()
 
 
@@ -74,28 +75,38 @@ def test_should_commit_batch_transaction_successfuly(
     mock_execute_batch = mocker.patch.object(
         dynamodb_uow._session, "execute_in_batch_transaction"
     )
-
     dynamodb_uow.commit()
-
     mock_execute_batch.assert_called_once()
 
 
-# @pytest.mark.unittest
-# def test_should_dynamodb_uow_deserializer_item_successfuly(
-#     dynamodb_uow: unit_of_work.DynamoDbUnitOfWork,
-# ) -> None:
-#     item_db = {
-#         "id._key": {"S": "SOLES SA"},
-#         "address": {"S": "test_address"},
-#         "country": {"S": "USA"},
-#     }
-#     item_deserialized = dynamodb_uow._deserializer_item(dynamodb_record=item_db)
-#     assert isinstance(item_deserialized, dict)
-#     assert item_deserialized == {
-#         "id._key": "SOLES SA",
-#         "address": "test_address",
-#         "country": "USA",
-#     }
+@pytest.mark.unittest
+def test_commit_with_none_type_raises(
+    dynamodb_uow: unit_of_work.DynamoDbUnitOfWork,
+) -> None:
+    with pytest.raises(unit_of_work.UnknownTransactionTypeError):
+        dynamodb_uow.commit()
 
 
-# TODO: ADD MORE UNIT TESTS
+@pytest.mark.unittest
+def test_publish_events_accumulates(
+    dynamodb_uow: unit_of_work.DynamoDbUnitOfWork,
+) -> None:
+    class _FakeEvent(base_types.DomainEvent):
+        domain_name: str = "test"
+
+    event1 = _FakeEvent()
+    event2 = _FakeEvent()
+    dynamodb_uow.publish_events([event1])
+    dynamodb_uow.publish_events([event2])
+    assert len(dynamodb_uow._events_to_publish) == 2
+
+
+@pytest.mark.unittest
+def test_events_cleared_after_transaction(uow: unit_of_work.UnitOfWork) -> None:
+    class _FakeEvent(base_types.DomainEvent):
+        domain_name: str = "test"
+
+    uow.publish_events([_FakeEvent()])
+    with uow.transaction():
+        pass
+    assert uow._events_to_publish == []

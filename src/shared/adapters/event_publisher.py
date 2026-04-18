@@ -6,7 +6,7 @@ from src.shared import base_types
 import boto3
 import backoff
 
-_LOGGER = logging.Logger("Event publisher")
+_LOGGER = logging.getLogger("event_publisher")
 E = TypeVar("E", bound=base_types.DomainEvent)
 
 
@@ -20,10 +20,8 @@ class EventPublisher(Protocol):
 
 
 class _CommonSettings(base_types.Settings):
-    backoff_default_tries: int = pydantic.Field(default=3, env="BACKOFF_DEFAULT_TRIES")
-    backoff_default_max_time: int = pydantic.Field(
-        default=3, env="BACKOFF_DEFAULT_MAX_TIME"
-    )
+    backoff_default_tries: int = 3
+    backoff_default_max_time: int = 3
 
 
 COMMON_SETTINGS = _CommonSettings()
@@ -31,9 +29,7 @@ COMMON_SETTINGS = _CommonSettings()
 
 class EventBridgePublisher:
     class _Settings(base_types.Settings):
-        event_bridge_topic_arn: str = pydantic.Field(
-            default="TO-FILL", env="EVENT_BRIDGE_TOPIC_ARN"
-        )
+        event_bridge_topic_arn: str = "TO-FILL"
 
     class EventBody(base_types.ValueObject):
         eventbus_name_arn: str = pydantic.Field(alias="EventBusName")
@@ -49,7 +45,6 @@ class EventBridgePublisher:
         )
 
     def __init__(self) -> None:
-        print("init eventbridge client")
         self._settings = EventBridgePublisher._Settings()
         self._client = boto3.client("events")
 
@@ -90,7 +85,7 @@ class EventBridgePublisher:
         return EventBridgePublisher.EventBody(
             EventBusName=self._settings.event_bridge_topic_arn,
             Source=domain_event.domain_name,
-            DetailType=str(type(domain_event)),
+            DetailType=type(domain_event).__name__,
             Detail=json.dumps(domain_event.model_dump()),
         ).model_dump(by_alias=True)
 

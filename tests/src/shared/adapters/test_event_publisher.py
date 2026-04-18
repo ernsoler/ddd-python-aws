@@ -1,4 +1,5 @@
 import pytest
+from moto import mock_aws
 from src.shared.adapters import event_publisher as publisher
 from src.shared import base_types
 from tests.src.fake_shared_adapters import FakeEventBridgePublisher
@@ -10,7 +11,8 @@ class EventFakeCreated(base_types.DomainEvent):
 
 @pytest.fixture(scope="function")
 def event_bridge_publisher() -> FakeEventBridgePublisher:
-    return FakeEventBridgePublisher()
+    with mock_aws():
+        yield FakeEventBridgePublisher()
 
 
 @pytest.mark.unittest
@@ -36,7 +38,7 @@ def test_should_publish_events_successfuly(
         == event_bridge_publisher._settings.event_bridge_topic_arn
     )
     assert event_published_dict["Source"] == fake_event.domain_name
-    assert event_published_dict["DetailType"] == str(type(fake_event))
+    assert event_published_dict["DetailType"] == type(fake_event).__name__
     assert event_published_dict["Detail"] == json.dumps(fake_event.model_dump())
 
 

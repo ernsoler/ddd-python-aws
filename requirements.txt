@@ -1,12 +1,5 @@
-boto3==1.28.1
-boto3-stubs==1.28.68
-pydantic==2.4.0
+boto3>=1.35.0
+pydantic>=2.9.0
 pydantic[email]
-pydantic-settings==2.1.0
-pytest==7.3.1
-pytest-mock==3.11.1
-mock==5.0.2
-pipreqs==0.4.13
-black==23.7.0
+pydantic-settings>=2.6.0
 backoff==2.2.1
-mypy==1.5.1
